@@ -46,6 +46,9 @@ export async function POST(req: NextRequest) {
   const raw = await req.text();
   const appSecret = process.env.META_APP_SECRET ?? "";
 
+  if (!appSecret && process.env.NODE_ENV === "production") {
+    return new NextResponse("Webhook signature verification is not configured.", { status: 503 });
+  }
   if (appSecret) {
     const signature = req.headers.get("x-hub-signature-256") ?? "";
     const expected = `sha256=${hmacHex(appSecret, raw)}`;

@@ -86,7 +86,7 @@ bun run dev            # http://localhost:3000
 | `/dashboard/*` | Owner workspace (overview, members, payments, reminders, bot, settings) |
 | `/admin`, `/admin/login` | Super-admin control room |
 | `/api/health` | Health check |
-| `/api/cron/reminders?secret=…` | Run expiry reminders (schedule every few hours) |
+| `/api/cron/reminders` | Run expiry reminders (daily at 03:00 UTC on Vercel; Bearer-token protected) |
 | `/api/webhooks/whatsapp` | Meta webhook (GET verify, POST messages) |
 | `/api/webhooks/razorpay/[slug]` | Per-gym Razorpay webhook |
 
@@ -94,7 +94,7 @@ bun run dev            # http://localhost:3000
 
 1. **WhatsApp** — create a Meta app with WhatsApp Cloud API, add the callback URL `https://<domain>/api/webhooks/whatsapp`, subscribe to `messages`, set `META_VERIFY_TOKEN` + `META_APP_SECRET`. Each gym pastes its own phone number ID + permanent access token in **Settings → Connections** (or you add them from the admin panel). Reminders sent outside the 24h window need an approved utility template; set `WHATSAPP_REMINDER_TEMPLATE` to its name.
 2. **Razorpay** — each gym saves its own Key ID, Key Secret and Webhook Secret in **Settings → Connections**, and registers `https://<domain>/api/webhooks/razorpay/<slug>` for `payment_link.paid` and `payment.captured`. Money settles directly into the gym's account.
-3. **Scheduler** — call `/api/cron/reminders` every few hours with `Authorization: Bearer <CRON_SECRET>` (Vercel Cron, Railway cron, or Task Scheduler).
+3. **Scheduler** — Vercel calls `/api/cron/reminders` daily at 03:00 UTC with `Authorization: Bearer <CRON_SECRET>`. Other schedulers should use the same Bearer header; query-string secrets are not accepted.
 
 ## Security model
 

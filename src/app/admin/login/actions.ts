@@ -16,18 +16,18 @@ export async function adminLogin(_prev: AdminLoginState, formData: FormData): Pr
   const password = String(formData.get("password") ?? "");
   const key = email || "unknown";
 
-  const throttle = adminThrottle(key);
+  const throttle = await adminThrottle(key);
   if (throttle.locked) {
     return { error: `Too many attempts. Try again in ${Math.ceil(throttle.retryInSec / 60)} minutes.` };
   }
   if (!email || !password) return { error: "Enter your email and password." };
 
   if (!checkAdminCredentials(email, password)) {
-    recordAdminFailure(key);
+    await recordAdminFailure(key);
     return { error: "Invalid email or password." };
   }
 
-  clearAdminFailures(key);
+  await clearAdminFailures(key);
   await createAdminSession(email);
   redirect("/admin");
 }

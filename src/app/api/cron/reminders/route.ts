@@ -3,14 +3,14 @@ import { eq } from "drizzle-orm";
 import { db } from "@/lib/db";
 import { gyms } from "@/lib/db/schema";
 import { runExpiryReminders } from "@/lib/reminders";
+import { safeEqual } from "@/lib/crypto";
 
 async function handle(req: NextRequest) {
   const secret = process.env.CRON_SECRET ?? "";
   const auth = req.headers.get("authorization") ?? "";
-  const querySecret = req.nextUrl.searchParams.get("secret") ?? "";
-  const provided = auth.startsWith("Bearer ") ? auth.slice(7) : querySecret;
+  const provided = auth.toLowerCase().startsWith("bearer ") ? auth.slice(7) : "";
 
-  if (!secret || provided !== secret) {
+  if (!secret || !provided || !safeEqual(provided, secret)) {
     return new NextResponse("Unauthorized", { status: 401 });
   }
 

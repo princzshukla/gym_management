@@ -66,6 +66,7 @@ Never commit `.env` or paste secrets into chat. `.env` is git-ignored; `.env.exa
 
 - `vercel.json` schedules `GET /api/cron/reminders` daily at 03:00 UTC on Vercel.
 - Vercel Cron sends `Authorization: Bearer <CRON_SECRET>`.
+- The current Vercel schedule is daily at 03:00 UTC. Increase its frequency only after confirming the deployed Vercel plan supports the desired schedule and the reminder volume is acceptable.
 - Manual check:
   ```powershell
   curl -H "Authorization: Bearer $env:CRON_SECRET" "$env:APP_URL/api/cron/reminders"

@@ -190,6 +190,15 @@ export const auditLogs = pgTable("audit_logs", {
   createdAt: timestamp("created_at", { withTimezone: true }).notNull().defaultNow(),
 });
 
+/** Persistent admin login throttling, shared across serverless instances. */
+export const adminLoginAttempts = pgTable("admin_login_attempts", {
+  key: varchar("key", { length: 64 }).primaryKey(),
+  failedAttempts: integer("failed_attempts").notNull().default(0),
+  windowStartedAt: timestamp("window_started_at", { withTimezone: true }).notNull(),
+  lockedUntil: timestamp("locked_until", { withTimezone: true }),
+  updatedAt: timestamp("updated_at", { withTimezone: true }).notNull().defaultNow(),
+});
+
 export type Gym = typeof gyms.$inferSelect;
 export type Plan = typeof plans.$inferSelect;
 export type Member = typeof members.$inferSelect;

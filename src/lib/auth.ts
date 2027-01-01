@@ -1,11 +1,11 @@
 import "server-only";
-import { createHmac, timingSafeEqual } from "node:crypto";
+import { createHash, createHmac, timingSafeEqual } from "node:crypto";
 import { cookies } from "next/headers";
 import { connection } from "next/server";
 import { redirect } from "next/navigation";
-import { eq } from "drizzle-orm";
+import { eq, sql } from "drizzle-orm";
 import { db } from "./db";
-import { gyms, type Gym } from "./db/schema";
+import { adminLoginAttempts, gyms, type Gym } from "./db/schema";
 import { safeEqual } from "./crypto";
 
 const SESSION_COOKIE = "gf_session";
@@ -14,7 +14,17 @@ const OWNER_TTL_MS = 7 * 24 * 60 * 60 * 1000;
 const ADMIN_TTL_MS = 12 * 60 * 60 * 1000;
 
 function authSecret() {
-  return process.env.AUTH_SECRET ?? "dev-insecure-auth-secret-change-me";
+  const secret = process.env.AUTH_SECRET;
+  if (!secret) {
+    if (process.env.NODE_ENV === "production") {
+      throw new Error("AUTH_SECRET must be configured in production.");
+    }
+    return "dev-insecure-auth-secret-change-me";
+  }
+  if (process.env.NODE_ENV === "production" && secret.length < 32) {
+    throw new Error("AUTH_SECRET must contain at least 32 characters in production.");
+  }
+  return secret;
 }
 
 type OwnerToken = { typ: "owner"; gid: string; ver: number; exp: number };
@@ -121,37 +131,72 @@ export async function requireAdmin(): Promise<{ email: string }> {
 }
 
 export function checkAdminCredentials(email: string, password: string) {
-  const expectedEmail = process.env.ADMIN_EMAIL ?? "admin@gymflow.local";
-  const expectedPassword = process.env.ADMIN_PASSWORD ?? "admin123";
+  const expectedEmail =
+    process.env.ADMIN_EMAIL ??
+    (process.env.NODE_ENV === "production" ? "" : "admin@gymflow.local");
+  const expectedPassword =
+    process.env.ADMIN_PASSWORD ?? (process.env.NODE_ENV === "production" ? "" : "admin123");
+  if (
+    !expectedEmail ||
+    !expectedPassword ||
+    (process.env.NODE_ENV === "production" && expectedPassword.length < 12)
+  ) {
+    return false;
+  }
   return (
     safeEqual(email.trim().toLowerCase(), expectedEmail.toLowerCase()) &&
     safeEqual(password, expectedPassword)
   );
 }
 
-/** In-memory login throttle for admin (single-instance). */
-const adminAttempts = new Map<string, { count: number; until: number }>();
+function adminAttemptKey(key: string) {
+  return createHash("sha256").update(key.trim().toLowerCase()).digest("hex");
+}
 
-export function adminThrottle(key: string) {
+/** Persistent admin login throttle shared by all app instances. */
+export async function adminThrottle(key: string) {
   const now = Date.now();
-  const entry = adminAttempts.get(key);
-  if (entry && entry.until > now && entry.until - now > 60_000 && entry.count >= 8) {
-    return { locked: true, retryInSec: Math.ceil((entry.until - now) / 1000) };
+  const [entry] = await db
+    .select({ lockedUntil: adminLoginAttempts.lockedUntil })
+    .from(adminLoginAttempts)
+    .where(eq(adminLoginAttempts.key, adminAttemptKey(key)))
+    .limit(1);
+  if (entry?.lockedUntil && entry.lockedUntil.getTime() > now) {
+    return { locked: true, retryInSec: Math.ceil((entry.lockedUntil.getTime() - now) / 1000) };
   }
   return { locked: false, retryInSec: 0 };
 }
 
-export function recordAdminFailure(key: string) {
-  const now = Date.now();
-  const entry = adminAttempts.get(key);
-  if (!entry || entry.until < now) {
-    adminAttempts.set(key, { count: 1, until: now + 10 * 60_000 });
-    return;
-  }
-  entry.count += 1;
-  if (entry.count >= 8) entry.until = now + 15 * 60_000;
+export async function recordAdminFailure(key: string) {
+  const now = new Date();
+  const windowStart = new Date(now.getTime() - 10 * 60_000);
+  const lockUntil = new Date(now.getTime() + 15 * 60_000);
+  const expiredWindow = sql`${adminLoginAttempts.windowStartedAt} < ${windowStart}`;
+  await db
+    .insert(adminLoginAttempts)
+    .values({
+      key: adminAttemptKey(key),
+      failedAttempts: 1,
+      windowStartedAt: now,
+      updatedAt: now,
+    })
+    .onConflictDoUpdate({
+      target: adminLoginAttempts.key,
+      set: {
+        failedAttempts: sql`CASE WHEN ${expiredWindow} THEN 1 ELSE ${adminLoginAttempts.failedAttempts} + 1 END`,
+        windowStartedAt: sql`CASE WHEN ${expiredWindow} THEN ${now} ELSE ${adminLoginAttempts.windowStartedAt} END`,
+        lockedUntil: sql`
+          CASE
+            WHEN ${expiredWindow} THEN NULL
+            WHEN ${adminLoginAttempts.failedAttempts} + 1 >= 8 THEN ${lockUntil}
+            ELSE ${adminLoginAttempts.lockedUntil}
+          END
+        `,
+        updatedAt: now,
+      },
+    });
 }
 
-export function clearAdminFailures(key: string) {
-  adminAttempts.delete(key);
+export async function clearAdminFailures(key: string) {
+  await db.delete(adminLoginAttempts).where(eq(adminLoginAttempts.key, adminAttemptKey(key)));
 }

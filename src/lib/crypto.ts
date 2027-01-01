@@ -9,7 +9,16 @@ import {
 
 /** Derive a stable 32-byte key from ENCRYPTION_KEY. */
 function encryptionKey() {
-  const secret = process.env.ENCRYPTION_KEY ?? "dev-insecure-encryption-key-change-me";
+  const secret = process.env.ENCRYPTION_KEY;
+  if (!secret) {
+    if (process.env.NODE_ENV === "production") {
+      throw new Error("ENCRYPTION_KEY must be configured in production.");
+    }
+    return scryptSync("dev-insecure-encryption-key-change-me", "gymflow-enc-v1", 32);
+  }
+  if (process.env.NODE_ENV === "production" && !/^[a-f\d]{64}$/i.test(secret)) {
+    throw new Error("ENCRYPTION_KEY must be 64 hexadecimal characters in production.");
+  }
   return scryptSync(secret, "gymflow-enc-v1", 32);
 }
 
