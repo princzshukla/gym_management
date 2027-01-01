@@ -43,7 +43,7 @@ bun run db:start
 ```
 
 ### 2. Environment
-Copy `.env.example` to `.env.local` and fill values (a working dev `.env.local` is already present):
+Copy `.env.example` to `.env` and fill values (a working dev `.env` is already present):
 
 | Variable | Purpose |
 |---|---|
@@ -52,7 +52,9 @@ Copy `.env.example` to `.env.local` and fill values (a working dev `.env.local` 
 | `ENCRYPTION_KEY` | Key material for AES-256-GCM secret encryption |
 | `ADMIN_EMAIL`, `ADMIN_PASSWORD` | Super-admin login |
 | `APP_URL` | Public URL used in QR codes and payment callbacks |
-| `DEMO_MODE` | `true` shows demo PIN hints & prefills admin credentials — turn off in production |
+| `DEMO_MODE` | Local dev only: shows demo PIN hints and prefills admin credentials (never active in production) |
+| `SHOW_DEMO_PINS` | Explicitly shows demo PIN hints on demo gym login pages (safe for public demo gyms) |
+| `ADMIN_DEMO_MODE` | Local dev only: explicit admin credential prefill flag (never active in production) |
 | `CRON_SECRET` | Bearer/query secret for `/api/cron/reminders` |
 | `META_APP_SECRET`, `META_VERIFY_TOKEN`, `WHATSAPP_MODE` | WhatsApp webhook signature check, verification token, `simulate` to force simulation |
 | `WHATSAPP_REMINDER_TEMPLATE` | Optional approved utility template name used for live reminders |
@@ -108,6 +110,34 @@ bun run dev            # http://localhost:3000
 bun run typecheck      # tsc --noEmit
 bun run lint           # eslint
 bun run build          # production build
-bun run db:reset       # push schema + reseed demo data
+bun run test:e2e       # Playwright smoke tests (requires a running server + BASE_URL)
+bun run db:generate    # generate a new Drizzle migration from schema changes
+bun run db:migrate     # apply committed migrations (production-safe)
+bun run db:seed:demo   # safe, non-destructive demo gym seed (production/CI)
+bun run db:seed        # destructive local reset seed (refuses non-local DBs)
+bun run db:reset       # push schema + destructive local seed
 bun run db:status      # local Postgres status
 ```
+
+## Production deployment
+
+Production runs on **Vercel** (the repo can also be deployed as a Render web service):
+
+- `vercel.json` sets the build command to `bun run vercel-build` and adds a daily cron for
+  `/api/cron/reminders`. On Vercel production builds, pending Drizzle migrations run before
+  `next build`; preview builds skip migrations.
+- Required production env vars are in `.env.example`. Set `NODE_ENV=production` is automatic;
+  keep `DEMO_MODE=false` and `ADMIN_DEMO_MODE=false`, and set `SHOW_DEMO_PINS=true` if the
+  public demo gyms are seeded.
+- Database changes flow through committed files in `drizzle/`: run `bun run db:generate`
+  locally, review the SQL, commit it, then deploy.
+- First-time production setup only:
+  ```powershell
+  bun run db:migrate
+  bun run db:seed:demo
+  ```
+- CI (`.github/workflows/ci.yml`) runs typecheck, lint, migrations, demo seed, build and
+  Playwright smoke tests against a disposable Postgres service on every PR and push to `main`.
+
+See [`docs/runbook.md`](docs/runbook.md) for deployment, rollback, cron, webhook rotation,
+backup and incident procedures.

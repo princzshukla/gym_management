@@ -9,7 +9,12 @@ const globalForDb = globalThis as unknown as { __gymflowDb?: Database };
 function createDb(): Database {
   const connectionString =
     process.env.DATABASE_URL ?? "postgresql://postgres@127.0.0.1:5433/gymdb";
-  const pool = new Pool({ connectionString, max: 10 });
+  const pool = new Pool({
+    connectionString,
+    max: 5,
+    idleTimeoutMillis: 10_000,
+    connectionTimeoutMillis: 10_000,
+  });
   return drizzlePg(pool, { schema });
 }
 

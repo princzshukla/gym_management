@@ -1,8 +1,7 @@
-import { config } from "dotenv";
-config({ path: ".env.local" });
+import "dotenv/config";
 
 import { randomUUID } from "node:crypto";
-import { sql } from "drizzle-orm";
+import { eq, sql } from "drizzle-orm";
 import { db } from "../src/lib/db";
 import { auditLogs, botLogs, gyms, members, payments, plans, reminders } from "../src/lib/db/schema";
 import { hashPin } from "../src/lib/pin";
@@ -128,12 +127,42 @@ const GYMS: GymSeed[] = [
 ];
 
 async function main() {
-  console.log("Resetting tables…");
-  await db.execute(
-    sql`TRUNCATE TABLE audit_logs, bot_logs, reminders, payments, members, plans, gyms CASCADE`,
-  );
+  const safe = process.argv.includes("--safe") || process.env.SEED_SAFE === "1";
+  const dbUrl = process.env.DATABASE_URL ?? "";
+  const isLocalDb =
+    dbUrl === "" || /^postgres(ql)?:\/\/[^@]*@?(127\.0\.0\.1|localhost)[:/]/.test(dbUrl);
+
+  if (!safe && !isLocalDb && process.env.ALLOW_DESTRUCTIVE_REMOTE_SEED !== "1") {
+    throw new Error(
+      "Refusing to truncate a non-local database. Use `bun run db:seed:demo` for safe demo seeding, " +
+        "or set ALLOW_DESTRUCTIVE_REMOTE_SEED=1 if you really intend to wipe it.",
+    );
+  }
+
+  if (!safe) {
+    console.log("Resetting tables…");
+    await db.execute(
+      sql`TRUNCATE TABLE audit_logs, bot_logs, reminders, payments, members, plans, gyms CASCADE`,
+    );
+  } else {
+    console.log("Safe demo seed mode: existing demo gyms will be kept.");
+  }
+
+  const seededGyms: typeof GYMS = [];
 
   for (const g of GYMS) {
+    if (safe) {
+      const existing = await db
+        .select({ id: gyms.id })
+        .from(gyms)
+        .where(eq(gyms.slug, g.slug))
+        .limit(1);
+      if (existing.length > 0) {
+        console.log(`  - ${g.name} already exists — skipped`);
+        continue;
+      }
+    }
+
     const rng = mulberry32(g.seed);
     const [gym] = await db
       .insert(gyms)
@@ -355,17 +384,20 @@ async function main() {
       },
     ]);
 
+    seededGyms.push(g);
     console.log(`  ✓ ${gym.name} — ${createdMembers.length} members, ${planRows.length} plans (PIN ${g.pin})`);
   }
 
-  await db.insert(auditLogs).values(
-    GYMS.map((g) => ({
-      actorType: "admin",
-      actor: process.env.ADMIN_EMAIL ?? "admin@gymflow.local",
-      action: "gym.created",
-      detail: `${g.name} (/${g.slug}) · seeded demo`,
-    })),
-  );
+  if (seededGyms.length > 0) {
+    await db.insert(auditLogs).values(
+      seededGyms.map((g) => ({
+        actorType: "admin",
+        actor: process.env.ADMIN_EMAIL ?? "admin@gymflow.local",
+        action: "gym.created",
+        detail: `${g.name} (/${g.slug}) · seeded demo`,
+      })),
+    );
+  }
 
   console.log("\nSeed complete ✅");
   console.log(`  Demo gyms: ${GYMS.map((g) => `${g.slug} (PIN ${g.pin})`).join(", ")}`);

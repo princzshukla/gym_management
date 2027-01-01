@@ -12,8 +12,13 @@
     "db:stop": "powershell -NoProfile -ExecutionPolicy Bypass -File scripts/db.ps1 stop",
     "db:status": "powershell -NoProfile -ExecutionPolicy Bypass -File scripts/db.ps1 status",
     "db:push": "drizzle-kit push --force",
+    "db:generate": "drizzle-kit generate",
+    "db:migrate": "drizzle-kit migrate",
     "db:seed": "bun run scripts/seed.ts",
-    "db:reset": "bun run db:push && bun run db:seed"
+    "db:seed:demo": "bun run scripts/seed.ts --safe",
+    "db:reset": "bun run db:push && bun run db:seed",
+    "vercel-build": "bun run scripts/migrate-if-prod.ts && next build",
+    "test:e2e": "playwright test"
   },
   "dependencies": {
     "@electric-sql/pglite": "^0.6.4",
@@ -43,6 +48,7 @@
     "zod": "^4.6.7"
   },
   "devDependencies": {
+    "@playwright/test": "^1.66.1",
     "@tailwindcss/turbopack": "4.3.3",
     "@types/node": "^20",
     "@types/pg": "^8.23.1",

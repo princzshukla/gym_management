@@ -12,7 +12,10 @@ export default async function AdminLoginPage() {
   const session = await getAdminSession();
   if (session) redirect("/admin");
 
-  const demoMode = process.env.DEMO_MODE === "true";
+  const demoMode =
+    process.env.NODE_ENV !== "production" &&
+    (process.env.ADMIN_DEMO_MODE === "true" ||
+      (process.env.ADMIN_DEMO_MODE === undefined && process.env.DEMO_MODE === "true"));
 
   return (
     <div className="relative flex min-h-dvh flex-1 flex-col overflow-hidden bg-zinc-950 text-white">

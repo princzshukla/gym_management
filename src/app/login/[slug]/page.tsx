@@ -26,7 +26,9 @@ export default async function GymLoginPage({ params }: PageProps<"/login/[slug]"
   const gym = await getGymBySlug(slug);
   if (!gym) notFound();
 
-  const demoMode = process.env.DEMO_MODE === "true";
+  const demoMode =
+    process.env.SHOW_DEMO_PINS === "true" ||
+    (process.env.NODE_ENV !== "production" && process.env.DEMO_MODE === "true");
   const demoPin = demoMode ? DEMO_PINS[gym.slug] : undefined;
   const suspended = gym.status !== "active";
 
