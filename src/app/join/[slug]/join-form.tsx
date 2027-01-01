@@ -109,7 +109,7 @@ export function JoinForm({
             <h2 className="text-lg font-semibold tracking-tight text-zinc-900">Choose your plan</h2>
             <span className="text-xs text-zinc-500">Step 1 of 2</span>
           </div>
-          <div className="mt-3 grid gap-2.5">
+          <div className="mt-3 grid grid-cols-1 gap-2.5">
             {plans.map((p) => {
               const active = selected === p.id;
               const perMonth = Math.round(p.price / p.durationMonths);
@@ -119,7 +119,7 @@ export function JoinForm({
                   type="button"
                   onClick={() => setSelected(p.id)}
                   aria-pressed={active}
-                  className={`group relative flex items-center gap-3.5 rounded-2xl border p-3.5 text-left transition-all ${
+                  className={`group relative flex w-full min-w-0 items-center gap-2.5 rounded-2xl border p-3 text-left transition-all sm:gap-3.5 sm:p-3.5 ${
                     active
                       ? "brand-border brand-tint shadow-sm"
                       : "border-zinc-200 hover:border-zinc-300 hover:bg-zinc-50"
@@ -134,9 +134,9 @@ export function JoinForm({
                     <span className="sr-only"> months</span>
                   </span>
                   <span className="min-w-0 flex-1">
-                    <span className="flex items-center gap-2">
-                      <span className="font-semibold text-zinc-900">{p.name}</span>
-                      <span className="text-xs text-zinc-500">
+                    <span className="flex min-w-0 flex-wrap items-center gap-x-2">
+                      <span className="truncate font-semibold text-zinc-900">{p.name}</span>
+                      <span className="shrink-0 text-xs text-zinc-500">
                         · {p.durationMonths} {p.durationMonths === 1 ? "month" : "months"}
                       </span>
                     </span>
@@ -144,7 +144,7 @@ export function JoinForm({
                       {p.description || `${formatINR(perMonth)}/month effective`}
                     </span>
                   </span>
-                  <span className="text-right">
+                  <span className="shrink-0 text-right">
                     <span className="block text-base font-semibold tracking-tight text-zinc-900">
                       {formatINR(p.price)}
                     </span>

@@ -143,7 +143,7 @@ export function RemindersView({
                         </p>
                       </div>
                     </div>
-                    <div className="flex items-center gap-2 pl-12 sm:pl-0">
+                    <div className="flex flex-wrap items-center gap-2 sm:justify-end sm:pl-0">
                       <Badge variant="warning">{st.label}</Badge>
                       <Badge variant="outline">Expires {formatDate(m.expiryDate)}</Badge>
                       <SendRemindersButton memberId={m.id} size="sm" variant="outline" label="Remind" />

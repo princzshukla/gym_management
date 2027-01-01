@@ -118,7 +118,7 @@ export default async function DashboardOverviewPage() {
       />
 
       {/* Stat cards */}
-      <div className="grid gap-4 sm:grid-cols-2 xl:grid-cols-4">
+      <div className="grid grid-cols-1 gap-4 sm:grid-cols-2 xl:grid-cols-4">
         {stats.map((s) => (
           <Card key={s.label} className="relative overflow-hidden">
             <CardContent className="p-5">
@@ -139,7 +139,7 @@ export default async function DashboardOverviewPage() {
         ))}
       </div>
 
-      <div className="mt-5 grid gap-5 lg:grid-cols-3">
+      <div className="mt-5 grid grid-cols-1 gap-5 lg:grid-cols-3">
         {/* Revenue chart */}
         <Card className="lg:col-span-2">
           <CardHeader>
@@ -219,7 +219,7 @@ export default async function DashboardOverviewPage() {
         </Card>
       </div>
 
-      <div className="mt-5 grid gap-5 lg:grid-cols-3">
+      <div className="mt-5 grid grid-cols-1 gap-5 lg:grid-cols-3">
         {/* Recent payments */}
         <Card className="lg:col-span-2">
           <CardHeader className="items-center">

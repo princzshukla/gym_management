@@ -203,7 +203,7 @@ function ProfileTab({ gym, appUrl }: { gym: GymSettings; appUrl: string }) {
   const loginUrl = `${appUrl}/login/${gym.slug}`;
 
   return (
-    <div className="grid gap-5 lg:grid-cols-[minmax(0,1fr)_340px]">
+    <div className="grid grid-cols-1 gap-5 lg:grid-cols-[minmax(0,1fr)_340px]">
       <Card>
         <CardHeader>
           <div>
@@ -214,7 +214,7 @@ function ProfileTab({ gym, appUrl }: { gym: GymSettings; appUrl: string }) {
         </CardHeader>
         <CardContent>
           <form onSubmit={submit} className="space-y-5">
-            <div className="grid gap-4 sm:grid-cols-2">
+            <div className="grid grid-cols-1 gap-4 sm:grid-cols-2">
               <Field label="Gym name" htmlFor="s-name" className="sm:col-span-2">
                 <Input id="s-name" value={name} onChange={(e) => setName(e.target.value)} required />
               </Field>
@@ -256,7 +256,7 @@ function ProfileTab({ gym, appUrl }: { gym: GymSettings; appUrl: string }) {
               <p className="text-xs text-zinc-500">Used across your dashboard, join page and QR standee. The preview updates live.</p>
             </div>
 
-            <div className="grid gap-4 sm:grid-cols-2">
+            <div className="grid grid-cols-1 gap-4 sm:grid-cols-2">
               <Field label="Owner name" htmlFor="s-owner">
                 <Input id="s-owner" value={ownerName} onChange={(e) => setOwnerName(e.target.value)} required />
               </Field>
@@ -268,7 +268,7 @@ function ProfileTab({ gym, appUrl }: { gym: GymSettings; appUrl: string }) {
               </Field>
             </div>
 
-            <div className="grid gap-4 sm:grid-cols-2">
+            <div className="grid grid-cols-1 gap-4 sm:grid-cols-2">
               <Field label="Remind members before expiry" hint="Members are reminded once per expiry date.">
                 <div className="flex items-center gap-2">
                   <Input
@@ -400,7 +400,7 @@ function PlansTab({ plans }: { plans: PlanItem[] }) {
               <p className="mt-1 text-xs text-zinc-500">Add your first plan so members can join.</p>
             </div>
           ) : (
-            <div className="grid gap-3 sm:grid-cols-2">
+            <div className="grid grid-cols-1 gap-3 sm:grid-cols-2">
               {plans.map((p) => (
                 <div
                   key={p.id}
@@ -657,7 +657,7 @@ function ConnectionsTab({
 
   return (
     <div className="space-y-5">
-      <div className="grid gap-5 xl:grid-cols-2">
+      <div className="grid grid-cols-1 gap-5 xl:grid-cols-2">
         {/* WhatsApp */}
         <Card>
           <CardHeader className="items-start">
@@ -859,7 +859,7 @@ function SecurityTab({ slug }: { slug: string }) {
   }
 
   return (
-    <div className="grid gap-5 lg:grid-cols-[minmax(0,1fr)_340px]">
+    <div className="grid grid-cols-1 gap-5 lg:grid-cols-[minmax(0,1fr)_340px]">
       <Card>
         <CardHeader>
           <div>
@@ -873,7 +873,7 @@ function SecurityTab({ slug }: { slug: string }) {
             <Field label="Current PIN" htmlFor="pin-current">
               <Input id="pin-current" type="password" inputMode="numeric" maxLength={6} value={currentPin} onChange={(e) => setCurrentPin(e.target.value.replace(/\D/g, ""))} placeholder="••••" required autoComplete="current-password" />
             </Field>
-            <div className="grid gap-4 sm:grid-cols-2">
+            <div className="grid grid-cols-1 gap-4 sm:grid-cols-2">
               <Field label="New PIN (4–6 digits)" htmlFor="pin-new">
                 <Input id="pin-new" type="password" inputMode="numeric" maxLength={6} value={newPin} onChange={(e) => setNewPin(e.target.value.replace(/\D/g, ""))} placeholder="••••" required autoComplete="new-password" />
               </Field>
