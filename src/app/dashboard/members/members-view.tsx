@@ -93,6 +93,7 @@ export function MembersView({
   members,
   plans,
   initialQuery,
+  initialStatus,
   initiallyAddOpen,
 }: {
   gymSlug: string;
@@ -100,11 +101,12 @@ export function MembersView({
   members: MemberItem[];
   plans: PlanItem[];
   initialQuery: string;
+  initialStatus: StatusFilter;
   initiallyAddOpen: boolean;
 }) {
   const router = useRouter();
   const [query, setQuery] = useState(initialQuery);
-  const [status, setStatus] = useState<StatusFilter>("all");
+  const [status, setStatus] = useState<StatusFilter>(initialStatus);
   const [addOpen, setAddOpen] = useState(initiallyAddOpen && plans.some((p) => p.isActive));
   const [editTarget, setEditTarget] = useState<MemberItem | null>(null);
   const [renewTarget, setRenewTarget] = useState<MemberItem | null>(null);

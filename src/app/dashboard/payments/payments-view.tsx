@@ -93,13 +93,18 @@ export function PaymentsView({
   payments,
   members,
   plans,
+  initialTab,
+  initialMonthOnly,
 }: {
   payments: PaymentItem[];
   members: MemberOption[];
   plans: PlanOption[];
+  initialTab: Tab;
+  initialMonthOnly: boolean;
 }) {
   const router = useRouter();
-  const [tab, setTab] = useState<Tab>("all");
+  const [tab, setTab] = useState<Tab>(initialTab);
+  const [monthOnly, setMonthOnly] = useState(initialMonthOnly);
   const [query, setQuery] = useState("");
   const [linkOpen, setLinkOpen] = useState(false);
 
@@ -135,6 +140,7 @@ export function PaymentsView({
     return payments.filter((p) => {
       if (tab === "paid" && p.status !== "paid") return false;
       if (tab === "pending" && p.status !== "pending") return false;
+      if (monthOnly && (!p.paidAt || monthKey(new Date(p.paidAt)) !== monthKey(new Date()))) return false;
       if (!q) return true;
       return (
         p.memberName.toLowerCase().includes(q) ||
@@ -143,7 +149,7 @@ export function PaymentsView({
         (p.notes ?? "").toLowerCase().includes(q)
       );
     });
-  }, [payments, tab, query]);
+  }, [payments, tab, query, monthOnly]);
 
   return (
     <>
@@ -194,7 +200,10 @@ export function PaymentsView({
               <button
                 key={t.k}
                 type="button"
-                onClick={() => setTab(t.k)}
+                onClick={() => {
+                  setTab(t.k);
+                  setMonthOnly(false);
+                }}
                 className={cn(
                   "inline-flex shrink-0 items-center gap-1.5 rounded-lg px-3 py-1.5 text-xs font-medium transition-all",
                   tab === t.k ? "bg-white text-zinc-900 shadow-sm" : "text-zinc-500 hover:text-zinc-800",
@@ -222,6 +231,19 @@ export function PaymentsView({
           <Link2 /> Send payment link
         </Button>
       </div>
+
+      {monthOnly ? (
+        <div className="mb-4 flex flex-wrap items-center justify-between gap-2 rounded-xl border border-orange-200 bg-orange-50/70 px-3.5 py-2.5 text-xs text-orange-900">
+          <span>Showing paid transactions from this month (India time).</span>
+          <button
+            type="button"
+            onClick={() => setMonthOnly(false)}
+            className="font-semibold underline underline-offset-2 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-orange-600"
+          >
+            Clear month filter
+          </button>
+        </div>
+      ) : null}
 
       {/* Table */}
       {filtered.length === 0 ? (

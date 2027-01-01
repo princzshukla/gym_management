@@ -10,6 +10,10 @@ export const instant = false;
 export default async function MembersPage({ searchParams }: PageProps<"/dashboard/members">) {
   const gym = await requireOwnerGym();
   const sp = await searchParams;
+  const requestedStatus = typeof sp.status === "string" ? sp.status : "all";
+  const initialStatus = ["all", "active", "expiring", "expired"].includes(requestedStatus)
+    ? (requestedStatus as "all" | "active" | "expiring" | "expired")
+    : "all";
   const [members, allPlans] = await Promise.all([getMembers(gym.id), getPlans(gym.id, true)]);
 
   return (
@@ -41,6 +45,7 @@ export default async function MembersPage({ searchParams }: PageProps<"/dashboar
           isActive: p.isActive,
         }))}
         initialQuery={typeof sp.q === "string" ? sp.q : ""}
+        initialStatus={initialStatus}
         initiallyAddOpen={sp.add === "1"}
       />
     </div>

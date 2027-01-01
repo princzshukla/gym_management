@@ -55,6 +55,9 @@ test("demo gym owner can unlock the dashboard with a PIN", async ({ page }) => {
   await page.getByRole("button", { name: /Unlock dashboard/i }).click();
   await expect(page).toHaveURL(/\/dashboard$/);
   await expect(page.getByText("Active members").first()).toBeVisible();
+  await expect(page.getByRole("button", { name: "6M" })).toHaveAttribute("aria-pressed", "true");
+  await page.getByRole("button", { name: "3M" }).click();
+  await expect(page.getByRole("button", { name: "3M" })).toHaveAttribute("aria-pressed", "true");
 });
 
 test("super admin can sign in", async ({ page }) => {

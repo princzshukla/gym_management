@@ -2,16 +2,12 @@ import Link from "next/link";
 import {
   ArrowRight,
   ArrowUpRight,
-  BellRing,
   CircleAlert,
   Clock3,
   IndianRupee,
   MessageCircle,
   PartyPopper,
-  TrendingDown,
-  TrendingUp,
   UserPlus,
-  Users,
   Wallet,
 } from "lucide-react";
 import { requireOwnerGym } from "@/lib/auth";
@@ -23,10 +19,12 @@ import {
   memberStatus,
   prettyPhone,
   relativeTime,
+  todayStr,
 } from "@/lib/utils";
 import { PageHeader } from "@/components/page-header";
 import { RevenueChart } from "@/components/revenue-chart";
 import { SendRemindersButton } from "@/components/send-reminders-button";
+import { StatCards } from "./stat-cards";
 import { Button } from "@/components/ui/button";
 import { Badge } from "@/components/ui/badge";
 import { Card, CardContent, CardHeader, CardTitle, CardDescription } from "@/components/ui/card";
@@ -63,41 +61,59 @@ export default async function DashboardOverviewPage() {
   const delta =
     dash.prevRevenue > 0 ? Math.round(((dash.monthRevenue - dash.prevRevenue) / dash.prevRevenue) * 100) : null;
   const firstName = gym.ownerName.split(" ")[0];
+  const todayKey = todayStr("Asia/Kolkata");
 
   const stats = [
     {
       label: "Active members",
-      value: String(dash.activeMembers),
+      value: dash.activeMembers,
+      display: "count" as const,
       sub: `${dash.totalMembers} total · ${dash.expiredMembers} expired`,
-      icon: Users,
-      tint: "bg-sky-50 text-sky-600",
+      icon: "users" as const,
+      tone: "sky" as const,
+      href: "/dashboard/members?status=active",
+      progress: { value: dash.activeMembers, max: dash.totalMembers },
     },
     {
       label: "Collected this month",
-      value: formatINR(dash.monthRevenue, { compact: true }),
+      value: dash.monthRevenue,
+      display: "currency" as const,
       sub:
         delta === null
           ? `${formatINR(dash.prevRevenue, { compact: true })} last month`
           : `${delta >= 0 ? "+" : ""}${delta}% vs last month`,
-      icon: IndianRupee,
-      tint: "bg-emerald-50 text-emerald-600",
-      trend: delta === null ? null : delta >= 0 ? "up" : "down",
+      icon: "rupee" as const,
+      tone: "orange" as const,
+      href: "/dashboard/payments?tab=paid&range=month",
+      prominent: true,
+      sparkline: dash.series.map((month) => month.revenue),
     },
     {
       label: `Expiring in ${gym.notifyDaysBefore} days`,
-      value: String(dash.expiringSoon),
+      value: dash.expiringSoon,
+      display: "count" as const,
       sub: dash.expiringSoon > 0 ? "Due for a friendly nudge" : "No renewals due soon",
-      icon: BellRing,
-      tint: "bg-amber-50 text-amber-600",
+      icon: "bell" as const,
+      tone: "amber" as const,
+      href: "/dashboard/members?status=expiring",
     },
     {
       label: "Pending payments",
-      value: formatINR(dash.pendingAmount, { compact: true }),
+      value: dash.pendingAmount,
+      display: "currency" as const,
       sub: `${dash.pendingCount} open payment link${dash.pendingCount === 1 ? "" : "s"}`,
-      icon: Wallet,
-      tint: "bg-violet-50 text-violet-600",
+      icon: "wallet" as const,
+      tone: "purple" as const,
+      href: "/dashboard/payments?tab=pending",
     },
   ];
+
+  const attention = [...dash.attention].sort((a, b) => {
+    const aExpired = a.expiryDate < todayKey;
+    const bExpired = b.expiryDate < todayKey;
+    if (aExpired !== bExpired) return aExpired ? -1 : 1;
+    return a.expiryDate.localeCompare(b.expiryDate);
+  });
 
   return (
     <div>
@@ -118,26 +134,7 @@ export default async function DashboardOverviewPage() {
       />
 
       {/* Stat cards */}
-      <div className="grid grid-cols-1 gap-4 sm:grid-cols-2 xl:grid-cols-4">
-        {stats.map((s) => (
-          <Card key={s.label} className="relative overflow-hidden">
-            <CardContent className="p-5">
-              <div className="flex items-start justify-between">
-                <p className="text-[13px] font-medium text-zinc-500">{s.label}</p>
-                <span className={`grid size-9 place-items-center rounded-xl ${s.tint}`}>
-                  <s.icon className="size-[18px]" />
-                </span>
-              </div>
-              <p className="mt-3 text-[30px] font-semibold leading-none tracking-tight text-zinc-950">{s.value}</p>
-              <p className="mt-2.5 flex items-center gap-1 text-xs text-zinc-500">
-                {"trend" in s && s.trend === "up" ? <TrendingUp className="size-3.5 text-emerald-600" /> : null}
-                {"trend" in s && s.trend === "down" ? <TrendingDown className="size-3.5 text-rose-600" /> : null}
-                {s.sub}
-              </p>
-            </CardContent>
-          </Card>
-        ))}
-      </div>
+      <StatCards stats={stats} />
 
       <div className="mt-5 grid grid-cols-1 gap-5 lg:grid-cols-3">
         {/* Revenue chart */}
@@ -145,7 +142,7 @@ export default async function DashboardOverviewPage() {
           <CardHeader>
             <div>
               <CardTitle>Revenue</CardTitle>
-              <CardDescription>Collected payments over the last 6 months</CardDescription>
+              <CardDescription>Collected payments by month</CardDescription>
             </div>
             <Badge variant="outline" className="gap-1.5">
               <span className="size-2 rounded-full bg-[var(--brand)]" /> INR
@@ -174,7 +171,7 @@ export default async function DashboardOverviewPage() {
             <CircleAlert className="size-5 text-amber-500" />
           </CardHeader>
           <CardContent className="flex-1 space-y-1 pt-3">
-            {dash.attention.length === 0 ? (
+            {attention.length === 0 ? (
               <div className="flex h-full flex-col items-center justify-center py-8 text-center">
                 <span className="grid size-12 place-items-center rounded-full bg-emerald-50 text-emerald-600">
                   <PartyPopper className="size-6" />
@@ -183,30 +180,42 @@ export default async function DashboardOverviewPage() {
                 <p className="mt-1 text-xs text-zinc-500">No memberships need follow-up right now.</p>
               </div>
             ) : (
-              dash.attention.map((m) => {
+              attention.map((m) => {
                 const st = memberStatus(m.expiryDate, gym.notifyDaysBefore);
                 return (
-                  <Link
-                    key={m.id}
-                    href={`/dashboard/members?q=${encodeURIComponent(m.name)}`}
-                    className="flex items-center gap-3 rounded-xl px-2 py-2.5 transition-colors hover:bg-zinc-50"
-                  >
-                    <span className="grid size-9 shrink-0 place-items-center rounded-full brand-tint-strong text-xs font-semibold brand-text">
-                      {initials(m.name)}
-                    </span>
-                    <div className="min-w-0 flex-1">
-                      <p className="truncate text-sm font-medium text-zinc-900">{m.name}</p>
-                      <p className="truncate text-xs text-zinc-500">
-                        {m.planName ?? "No plan"} · {formatDate(m.expiryDate)}
-                      </p>
+                  <div key={m.id} className="rounded-xl px-2 py-2 transition-colors hover:bg-zinc-50">
+                    <Link
+                      href={`/dashboard/members?q=${encodeURIComponent(m.name)}`}
+                      className="flex min-w-0 items-center gap-3 rounded-lg py-0.5 outline-none focus-visible:ring-2 focus-visible:ring-orange-500"
+                    >
+                      <span className="grid size-9 shrink-0 place-items-center rounded-full brand-tint-strong text-xs font-semibold brand-text">
+                        {initials(m.name)}
+                      </span>
+                      <span className="min-w-0 flex-1">
+                        <span className="block truncate text-sm font-medium text-zinc-900">{m.name}</span>
+                        <span className="block truncate text-[11px] text-zinc-500">
+                          {m.planName ?? "No plan"} · {formatDate(m.expiryDate)}
+                        </span>
+                        <span
+                          className={`mt-0.5 inline-flex max-w-full truncate rounded-full px-1.5 py-0.5 text-[10px] font-semibold ${
+                            st.key === "expired"
+                              ? "bg-rose-50 text-rose-700"
+                              : "bg-amber-50 text-amber-700"
+                          }`}
+                        >
+                          {st.label}
+                        </span>
+                      </span>
+                    </Link>
+                    <div className="mt-1 flex justify-end">
+                      <SendRemindersButton memberId={m.id} size="sm" variant="outline" label="Remind" />
                     </div>
-                    <Badge variant={st.key === "expired" ? "danger" : "warning"}>{st.label}</Badge>
-                  </Link>
+                  </div>
                 );
               })
             )}
           </CardContent>
-          {dash.attention.length > 0 ? (
+          {attention.length > 0 ? (
             <div className="border-t border-zinc-100 px-5 py-3">
               <Link
                 href="/dashboard/members"
