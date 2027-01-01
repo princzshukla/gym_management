@@ -128,12 +128,14 @@ export const payments = pgTable(
     razorpayPaymentLinkId: varchar("razorpay_payment_link_id", { length: 96 }),
     razorpayPaymentId: varchar("razorpay_payment_id", { length: 96 }),
     razorpayLinkUrl: text("razorpay_link_url"),
+    botMessageId: varchar("bot_message_id", { length: 128 }),
     paidAt: timestamp("paid_at", { withTimezone: true }),
     createdAt: timestamp("created_at", { withTimezone: true }).notNull().defaultNow(),
   },
   (t) => [
     index("payments_gym_created_idx").on(t.gymId, t.createdAt),
     index("payments_gym_status_idx").on(t.gymId, t.status),
+    uniqueIndex("payments_bot_message_id_uq").on(t.botMessageId),
   ],
 );
 

@@ -1,5 +1,5 @@
 import "server-only";
-import { and, asc, count, desc, eq, gte, ilike, lte, or, sum } from "drizzle-orm";
+import { and, asc, count, desc, eq, gte, ilike, lt, lte, or, sum } from "drizzle-orm";
 import { db } from "./db";
 import {
   botLogs,
@@ -19,6 +19,7 @@ import {
   normalizePhone,
   todayStr,
 } from "./utils";
+import { canUseDemoCheckout } from "./payment-mode";
 
 export type TenantContext = { gymId: string };
 
@@ -174,7 +175,7 @@ export async function createMember(
   const [plan] = await db
     .select()
     .from(plans)
-    .where(and(eq(plans.id, input.planId), eq(plans.gymId, gymId)))
+    .where(and(eq(plans.id, input.planId), eq(plans.gymId, gymId), eq(plans.isActive, true)))
     .limit(1);
   if (!plan) throw new Error("Select a valid membership plan.");
 
@@ -255,6 +256,7 @@ export async function recordPayment(
     method: "cash" | "upi" | "razorpay";
     notes?: string;
     source?: "dashboard" | "bot" | "razorpay";
+    botMessageId?: string;
   },
 ) {
   return db.transaction(async (tx) => {
@@ -262,6 +264,7 @@ export async function recordPayment(
       .select()
       .from(members)
       .where(and(eq(members.id, input.memberId), eq(members.gymId, gymId)))
+      .for("update")
       .limit(1);
     if (!member) throw new Error("Member not found.");
 
@@ -292,9 +295,23 @@ export async function recordPayment(
         periodEnd: end,
         notes: input.notes?.trim() || null,
         source: input.source ?? "dashboard",
+        botMessageId: input.botMessageId ?? null,
         paidAt: now,
       })
+      .onConflictDoNothing({ target: payments.botMessageId })
       .returning();
+
+    if (!payment && input.botMessageId) {
+      const [existingPayment] = await tx
+        .select()
+        .from(payments)
+        .where(and(eq(payments.gymId, gymId), eq(payments.botMessageId, input.botMessageId)))
+        .limit(1);
+      if (existingPayment) {
+        return { payment: existingPayment, member, plan, duplicate: true };
+      }
+    }
+    if (!payment) throw new Error("Could not record this payment.");
 
     const [updated] = await tx
       .update(members)
@@ -302,7 +319,7 @@ export async function recordPayment(
       .where(and(eq(members.id, member.id), eq(members.gymId, gymId)))
       .returning();
 
-    return { payment, member: updated, plan };
+    return { payment, member: updated, plan, duplicate: false };
   });
 }
 
@@ -316,6 +333,7 @@ export async function createPendingPayment(
     amount: number;
     razorpayPaymentLinkId: string;
     razorpayLinkUrl: string;
+    mode: "live" | "simulated";
   },
 ) {
   return db.transaction(async (tx) => {
@@ -323,6 +341,7 @@ export async function createPendingPayment(
       .select()
       .from(members)
       .where(and(eq(members.id, input.memberId), eq(members.gymId, gymId)))
+      .for("update")
       .limit(1);
     if (!member) throw new Error("Member not found.");
     const [plan] = await tx
@@ -345,7 +364,7 @@ export async function createPendingPayment(
         status: "pending",
         periodStart: start,
         periodEnd: end,
-        source: "razorpay-link",
+        source: input.mode === "simulated" ? "razorpay-simulated" : "razorpay-link",
         razorpayPaymentLinkId: input.razorpayPaymentLinkId,
         razorpayLinkUrl: input.razorpayLinkUrl,
       })
@@ -391,6 +410,7 @@ export async function markPaymentPaid(
       .select()
       .from(members)
       .where(and(eq(members.id, payment.memberId), eq(members.gymId, gymId)))
+      .for("update")
       .limit(1);
     if (member && payment.periodEnd && payment.periodEnd > member.expiryDate) {
       await tx
@@ -439,6 +459,10 @@ export async function getPayment(gymId: string, paymentId: string) {
 
 /** Public payment lookup used by the hosted checkout return/simulate pages. */
 export async function getPaymentPublic(paymentId: string) {
+  if (!/^[0-9a-f]{8}-[0-9a-f]{4}-[1-8][0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/i.test(paymentId)) {
+    return null;
+  }
+
   const [row] = await db
     .select({
       id: payments.id,
@@ -450,6 +474,8 @@ export async function getPaymentPublic(paymentId: string) {
       planName: plans.name,
       amount: payments.amount,
       status: payments.status,
+      source: payments.source,
+      razorpayPaymentLinkId: payments.razorpayPaymentLinkId,
       periodEnd: payments.periodEnd,
       paidAt: payments.paidAt,
     })
@@ -459,7 +485,12 @@ export async function getPaymentPublic(paymentId: string) {
     .leftJoin(plans, and(eq(plans.id, payments.planId), eq(plans.gymId, payments.gymId)))
     .where(eq(payments.id, paymentId))
     .limit(1);
-  return row ?? null;
+  if (!row) return null;
+  const { source, razorpayPaymentLinkId, ...payment } = row;
+  return {
+    ...payment,
+    canSimulateCheckout: canUseDemoCheckout({ source, razorpayPaymentLinkId }),
+  };
 }
 
 export async function getPayments(
@@ -552,7 +583,7 @@ export async function getDashboard(gymId: string, notifyDaysBefore: number) {
           eq(payments.gymId, gymId),
           eq(payments.status, "paid"),
           gte(payments.paidAt, prevMonthStart),
-          lte(payments.paidAt, monthStart),
+          lt(payments.paidAt, monthStart),
         ),
       ),
     db

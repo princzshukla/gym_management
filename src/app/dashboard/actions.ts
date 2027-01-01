@@ -3,7 +3,7 @@
 import { randomUUID } from "node:crypto";
 import { revalidatePath } from "next/cache";
 import { redirect } from "next/navigation";
-import { eq } from "drizzle-orm";
+import { and, eq, sql } from "drizzle-orm";
 import { db } from "@/lib/db";
 import { auditLogs, gyms } from "@/lib/db/schema";
 import {
@@ -31,6 +31,7 @@ import { runExpiryReminders } from "@/lib/reminders";
 import { logBotMessage, sendWhatsAppText } from "@/lib/whatsapp";
 import {
   memberSchema,
+  memberUpdateSchema,
   paymentSchema,
   planSchema,
   settingsSchema,
@@ -102,12 +103,12 @@ export async function updateMemberAction(
   input: { name: string; phone: string; expiryDate: string; notes?: string },
 ): Promise<ActionResult> {
   const gym = await requireActiveOwnerGym();
-  if (!/^\d{4}-\d{2}-\d{2}$/.test(input.expiryDate)) {
-    return { ok: false, error: "Enter a valid expiry date." };
+  const parsed = memberUpdateSchema.safeParse(input);
+  if (!parsed.success) {
+    return { ok: false, error: parsed.error.issues[0]?.message ?? "Check the member details." };
   }
-  if (input.name.trim().length < 2) return { ok: false, error: "Name must be at least 2 characters." };
   try {
-    const updated = await updateMember(gym.id, memberId, input);
+    const updated = await updateMember(gym.id, memberId, parsed.data);
     if (!updated) return { ok: false, error: "Member not found in your gym." };
     await audit(gym.id, gym.ownerName, "member.updated", `${updated.name} (${updated.phone})`);
     revalidateDashboard();
@@ -200,6 +201,7 @@ export async function sendPaymentLinkAction(input: {
       amount: plan.price,
       razorpayPaymentLinkId: link.linkId,
       razorpayLinkUrl: link.url,
+      mode: link.mode,
     });
 
     const waMessage = [
@@ -361,13 +363,18 @@ export async function changePinAction(_prev: FormState, formData: FormData): Pro
   if (newPin !== confirmPin) return { ok: false, error: "New PIN and confirmation do not match." };
   if (newPin === currentPin) return { ok: false, error: "Choose a PIN different from your current one." };
 
-  const newVersion = gym.tokenVersion + 1;
-  await db
+  const [updated] = await db
     .update(gyms)
-    .set({ pinHash: hashPin(newPin), tokenVersion: newVersion, updatedAt: new Date() })
-    .where(eq(gyms.id, gym.id));
+    .set({
+      pinHash: hashPin(newPin),
+      tokenVersion: sql`${gyms.tokenVersion} + 1`,
+      updatedAt: new Date(),
+    })
+    .where(and(eq(gyms.id, gym.id), eq(gyms.status, "active")))
+    .returning({ tokenVersion: gyms.tokenVersion });
+  if (!updated) return { ok: false, error: "Account is suspended." };
   // Invalidate every other session and re-issue one for this browser.
-  await createOwnerSession({ id: gym.id, tokenVersion: newVersion });
+  await createOwnerSession({ id: gym.id, tokenVersion: updated.tokenVersion });
   await audit(gym.id, gym.ownerName, "pin.changed");
   revalidateDashboard();
   return { ok: true, message: "PIN updated. Other signed-in devices were logged out." };
@@ -485,4 +492,3 @@ export async function getConnectionSummary() {
     },
   };
 }
-

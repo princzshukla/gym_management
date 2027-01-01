@@ -1,6 +1,6 @@
 "use server";
 
-import { eq } from "drizzle-orm";
+import { and, eq, isNull, lte, or, sql } from "drizzle-orm";
 import { redirect } from "next/navigation";
 import { db } from "@/lib/db";
 import { gyms } from "@/lib/db/schema";
@@ -31,22 +31,58 @@ export async function loginWithPin(_prev: LoginState, formData: FormData): Promi
   }
 
   if (!/^\d{4,6}$/.test(pin) || !verifyPin(pin, gym.pinHash)) {
-    const attempts = gym.pinFailedAttempts + 1;
-    const locked = attempts >= MAX_ATTEMPTS;
-    await db
+    const nowDate = new Date();
+    const lockUntil = new Date(nowDate.getTime() + LOCK_MINUTES * 60_000);
+    const [failure] = await db
       .update(gyms)
       .set({
-        pinFailedAttempts: locked ? 0 : attempts,
-        pinLockedUntil: locked ? new Date(now + LOCK_MINUTES * 60_000) : null,
-        updatedAt: new Date(),
+        pinFailedAttempts: sql`
+          CASE
+            WHEN ${gyms.pinLockedUntil} IS NOT NULL AND ${gyms.pinLockedUntil} <= ${nowDate} THEN 1
+            WHEN ${gyms.pinFailedAttempts} + 1 >= ${MAX_ATTEMPTS} THEN 0
+            ELSE ${gyms.pinFailedAttempts} + 1
+          END
+        `,
+        pinLockedUntil: sql`
+          CASE
+            WHEN ${gyms.pinLockedUntil} IS NOT NULL AND ${gyms.pinLockedUntil} <= ${nowDate} THEN NULL
+            WHEN ${gyms.pinFailedAttempts} + 1 >= ${MAX_ATTEMPTS} THEN ${lockUntil}
+            ELSE NULL
+          END
+        `,
+        updatedAt: nowDate,
       })
-      .where(eq(gyms.id, gym.id));
+      .where(
+        and(
+          eq(gyms.id, gym.id),
+          or(isNull(gyms.pinLockedUntil), lte(gyms.pinLockedUntil, nowDate)),
+        ),
+      )
+      .returning({
+        pinFailedAttempts: gyms.pinFailedAttempts,
+        pinLockedUntil: gyms.pinLockedUntil,
+      });
 
-    if (locked) {
+    if (!failure) {
+      const [latest] = await db
+        .select({ pinLockedUntil: gyms.pinLockedUntil })
+        .from(gyms)
+        .where(eq(gyms.id, gym.id))
+        .limit(1);
+      if (latest?.pinLockedUntil && latest.pinLockedUntil.getTime() > Date.now()) {
+        const mins = Math.ceil((latest.pinLockedUntil.getTime() - Date.now()) / 60_000);
+        return { error: `Too many wrong attempts. Try again in ${mins} minute${mins === 1 ? "" : "s"}.` };
+      }
+      return { error: "Incorrect PIN. Please try again." };
+    }
+
+    if (failure.pinLockedUntil && failure.pinLockedUntil.getTime() > nowDate.getTime()) {
       return { error: `Too many wrong attempts. Locked for ${LOCK_MINUTES} minutes.` };
     }
-    const left = MAX_ATTEMPTS - attempts;
-    return { error: `Incorrect PIN. ${left} attempt${left === 1 ? "" : "s"} left before a 5-minute lock.` };
+    const left = MAX_ATTEMPTS - failure.pinFailedAttempts;
+    return {
+      error: `Incorrect PIN. ${left} attempt${left === 1 ? "" : "s"} left before a ${LOCK_MINUTES}-minute lock.`,
+    };
   }
 
   await db

@@ -49,14 +49,16 @@ export async function POST(req: NextRequest, { params }: { params: Promise<{ slu
     if (event === "payment_link.paid" && linkId) {
       const payment = await findPaymentByRazorpayLink(gym.id, linkId);
       if (payment) {
-        await markPaymentPaid(gym.id, payment.id, razorpayPaymentId);
-        await db.insert(auditLogs).values({
-          actorType: "razorpay",
-          actor: `razorpay:${gym.slug}`,
-          gymId: gym.id,
-          action: "payment_link.paid",
-          detail: `Payment ${payment.id} marked paid${razorpayPaymentId ? ` (${razorpayPaymentId})` : ""}`,
-        });
+        const result = await markPaymentPaid(gym.id, payment.id, razorpayPaymentId);
+        if (result.changed) {
+          await db.insert(auditLogs).values({
+            actorType: "razorpay",
+            actor: `razorpay:${gym.slug}`,
+            gymId: gym.id,
+            action: "payment_link.paid",
+            detail: `Payment ${payment.id} marked paid${razorpayPaymentId ? ` (${razorpayPaymentId})` : ""}`,
+          });
+        }
       }
     } else if (event === "payment.captured" || event === "payment_link.paid") {
       const refPaymentId = paymentEntity?.notes?.payment_id;

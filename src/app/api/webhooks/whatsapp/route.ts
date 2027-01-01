@@ -102,7 +102,7 @@ export async function POST(req: NextRequest) {
         }
         if (gym.status !== "active") continue;
 
-        const { reply, command } = await handleOwnerCommand(gym, from, text);
+        const { reply, command } = await handleOwnerCommand(gym, from, text, message.id ?? null);
         if (message.id) {
           await db
             .update(botLogs)

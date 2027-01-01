@@ -1,9 +1,9 @@
 import "server-only";
-import { and, eq } from "drizzle-orm";
+import { and, eq, inArray } from "drizzle-orm";
 import { db } from "./db";
 import { reminders, type Gym } from "./db/schema";
 import { getMembersDueForReminder } from "./tenant";
-import { logBotMessage, sendWhatsAppTemplate, sendWhatsAppText } from "./whatsapp";
+import { logBotMessage, sendWhatsAppTemplate, sendWhatsAppText, whatsappIsLive } from "./whatsapp";
 import { formatDate, formatINR, prettyPhone } from "./utils";
 
 export type ReminderRunSummary = {
@@ -64,7 +64,23 @@ export async function runExpiryReminders(
         .onConflictDoNothing({ target: reminders.dedupeKey })
         .returning({ id: reminders.id });
 
-      const reminderId = inserted[0]?.id;
+      let reminderId = inserted[0]?.id;
+      if (!reminderId) {
+        const retryableStatuses = whatsappIsLive(gym) ? ["failed", "simulated"] as const : ["failed"] as const;
+        const [retry] = await db
+          .update(reminders)
+          .set({
+            status: "queued",
+            message: "",
+            providerMessageId: null,
+            error: null,
+            sentAt: null,
+            createdAt: new Date(),
+          })
+          .where(and(eq(reminders.dedupeKey, dedupeKey), inArray(reminders.status, [...retryableStatuses])))
+          .returning({ id: reminders.id });
+        reminderId = retry?.id;
+      }
       if (!reminderId) {
         summary.skipped += 1;
         continue;

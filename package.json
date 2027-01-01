@@ -18,6 +18,7 @@
     "db:seed:demo": "bun run scripts/seed.ts --safe",
     "db:reset": "bun run db:push && bun run db:seed",
     "vercel-build": "bun run scripts/migrate-if-prod.ts && next build",
+    "test:unit": "bun test tests/unit",
     "test:e2e": "playwright test"
   },
   "dependencies": {

@@ -15,7 +15,7 @@ export default async function SimulateCheckoutPage({
 }: PageProps<"/pay/simulate/[paymentId]">) {
   const { paymentId } = await params;
   const payment = await getPaymentPublic(paymentId);
-  if (!payment) notFound();
+  if (!payment?.canSimulateCheckout) notFound();
 
   const alreadyPaid = payment.status === "paid";
 

@@ -87,6 +87,7 @@ const SOURCE_LABEL: Record<string, string> = {
   bot: "WhatsApp bot",
   razorpay: "Razorpay",
   "razorpay-link": "Payment link",
+  "razorpay-simulated": "Demo checkout",
 };
 
 export function PaymentsView({

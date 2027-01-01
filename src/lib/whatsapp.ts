@@ -14,7 +14,7 @@ export type OutboundResult = {
 
 const GRAPH_VERSION = "v21.0";
 
-function isLive(gym: Pick<Gym, "metaPhoneNumberId" | "metaAccessToken">) {
+export function whatsappIsLive(gym: Pick<Gym, "metaPhoneNumberId" | "metaAccessToken">) {
   if ((process.env.WHATSAPP_MODE ?? "auto") === "simulate") return false;
   return Boolean(gym.metaPhoneNumberId && decryptSecret(gym.metaAccessToken));
 }
@@ -59,7 +59,7 @@ export async function sendWhatsAppText(
   body: string,
 ): Promise<OutboundResult> {
   const phone = normalizePhone(to);
-  if (!isLive(gym)) {
+  if (!whatsappIsLive(gym)) {
     return { status: "simulated", messageId: `sim_${Date.now().toString(36)}` };
   }
   return postToMeta(gym, { to: phone, type: "text", text: { preview_url: false, body } });
@@ -74,7 +74,7 @@ export async function sendWhatsAppTemplate(
   languageCode = "en",
 ): Promise<OutboundResult> {
   const phone = normalizePhone(to);
-  if (!isLive(gym)) {
+  if (!whatsappIsLive(gym)) {
     return { status: "simulated", messageId: `sim_${Date.now().toString(36)}` };
   }
   return postToMeta(gym, {
@@ -151,7 +151,12 @@ async function buildReport(gym: Gym) {
  * Handle one inbound WhatsApp text from a verified gym owner.
  * The gym is resolved by phone_number_id, never from the message body.
  */
-export async function handleOwnerCommand(gym: Gym, fromPhone: string, text: string) {
+export async function handleOwnerCommand(
+  gym: Gym,
+  fromPhone: string,
+  text: string,
+  metaMessageId?: string | null,
+) {
   const trimmed = text.trim();
   const lower = trimmed.toLowerCase();
   let reply = "";
@@ -184,8 +189,8 @@ export async function handleOwnerCommand(gym: Gym, fromPhone: string, text: stri
         } else if (!target.planId) {
           reply = `⚠️ ${target.name} has no membership plan assigned. Please set a plan in the dashboard.`;
         } else {
-          const allPlans = await getPlans(gym.id);
-          const plan = allPlans.find((p) => p.id === target.planId) ?? allPlans[0];
+          const allPlans = await getPlans(gym.id, true);
+          const plan = allPlans.find((p) => p.id === target.planId);
           if (!plan) {
             reply = `⚠️ No active plans configured for ${gym.name}.`;
           } else {
@@ -195,14 +200,17 @@ export async function handleOwnerCommand(gym: Gym, fromPhone: string, text: stri
               amount: plan.price,
               method: "cash",
               source: "bot",
+              botMessageId: metaMessageId ?? undefined,
             });
-            reply = [
-              `✅ *Payment recorded*`,
-              ``,
-              `👤 ${result.member.name}`,
-              `💳 ${plan.name} — ${formatINR(result.payment.amount)} (cash)`,
-              `📅 New expiry: ${formatDate(result.member.expiryDate)}`,
-            ].join("\n");
+            reply = result.duplicate
+              ? "✅ This WhatsApp command was already processed. No second payment was created."
+              : [
+                  `✅ *Payment recorded*`,
+                  ``,
+                  `👤 ${result.member.name}`,
+                  `💳 ${plan.name} — ${formatINR(result.payment.amount)} (cash)`,
+                  `📅 New expiry: ${formatDate(result.member.expiryDate)}`,
+                ].join("\n");
           }
         }
       }

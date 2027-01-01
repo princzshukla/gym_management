@@ -300,7 +300,7 @@ async function main() {
         status: "pending",
         periodStart: start,
         periodEnd: addMonths(start, m.duration),
-        source: "razorpay-link",
+        source: "razorpay-simulated",
         razorpayPaymentLinkId: `plink_sim_${id.slice(0, 8)}`,
         razorpayLinkUrl: `${appUrl}/pay/simulate/${id}`,
       });

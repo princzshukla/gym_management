@@ -2,13 +2,13 @@
 
 import { revalidatePath } from "next/cache";
 import { redirect } from "next/navigation";
-import { eq } from "drizzle-orm";
+import { eq, sql } from "drizzle-orm";
 import { db } from "@/lib/db";
 import { auditLogs, gyms, plans } from "@/lib/db/schema";
 import { clearAdminSession, requireAdmin } from "@/lib/auth";
 import { encryptSecret } from "@/lib/crypto";
-import { hashPin, isValidPin } from "@/lib/pin";
-import { gymSchema } from "@/lib/validation";
+import { hashPin } from "@/lib/pin";
+import { gymSchema, gymUpdateSchema } from "@/lib/validation";
 import { normalizePhone, todayStr, addMonths } from "@/lib/utils";
 import type { ActionResult } from "@/lib/types";
 
@@ -156,31 +156,35 @@ export async function updateGymAction(
   },
 ): Promise<ActionResult> {
   const admin = await requireAdmin();
-  const slug = input.slug.trim().toLowerCase();
-  if (!/^[a-z0-9]+(?:-[a-z0-9]+)*$/.test(slug) || slug.length < 3) {
-    return { ok: false, error: "Gym code must be lowercase letters, numbers and hyphens (min 3)." };
+  if (!/^[0-9a-f]{8}-[0-9a-f]{4}-[1-8][0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/i.test(gymId)) {
+    return { ok: false, error: "Gym not found." };
   }
-  if (RESERVED_SLUGS.has(slug)) return { ok: false, error: `"${slug}" is a reserved word.` };
-  if (input.name.trim().length < 2) return { ok: false, error: "Gym name is required." };
-  if (input.ownerName.trim().length < 2) return { ok: false, error: "Owner name is required." };
-  if (input.newPin && !isValidPin(input.newPin)) return { ok: false, error: "PIN must be 4–6 digits." };
-  const [clash] = await db.select({ id: gyms.id }).from(gyms).where(eq(gyms.slug, slug)).limit(1);
-  if (clash && clash.id !== gymId) return { ok: false, error: `Gym code "${slug}" is already taken.` };
+  const parsed = gymUpdateSchema.safeParse(input);
+  if (!parsed.success) {
+    return { ok: false, error: parsed.error.issues[0]?.message ?? "Check the gym details." };
+  }
+  const d = parsed.data;
+  if (RESERVED_SLUGS.has(d.slug)) return { ok: false, error: `"${d.slug}" is a reserved word.` };
+  const [clash] = await db.select({ id: gyms.id }).from(gyms).where(eq(gyms.slug, d.slug)).limit(1);
+  if (clash && clash.id !== gymId) return { ok: false, error: `Gym code "${d.slug}" is already taken.` };
 
   try {
     const [updated] = await db
       .update(gyms)
       .set({
-        name: input.name.trim(),
-        slug,
-        ownerName: input.ownerName.trim(),
-        ownerPhone: normalizePhone(input.ownerPhone),
-        brandColor: input.brandColor,
-        monthlyFee: Math.round(input.monthlyFeeRupees * 100),
-        notifyDaysBefore: input.notifyDaysBefore,
-        ...(input.subscriptionRenewsAt ? { subscriptionRenewsAt: input.subscriptionRenewsAt } : {}),
-        ...(input.newPin
-          ? { pinHash: hashPin(input.newPin), tokenVersion: (await getTokenVersion(gymId)) + 1 }
+        name: d.name,
+        slug: d.slug,
+        ownerName: d.ownerName,
+        ownerPhone: normalizePhone(d.ownerPhone),
+        brandColor: d.brandColor,
+        monthlyFee: Math.round(d.monthlyFeeRupees * 100),
+        notifyDaysBefore: d.notifyDaysBefore,
+        ...(d.subscriptionRenewsAt ? { subscriptionRenewsAt: d.subscriptionRenewsAt } : {}),
+        ...(d.newPin
+          ? {
+              pinHash: hashPin(d.newPin),
+              tokenVersion: sql`${gyms.tokenVersion} + 1`,
+            }
           : {}),
         updatedAt: new Date(),
       })
@@ -193,23 +197,24 @@ export async function updateGymAction(
       actor: admin.email,
       gymId,
       action: "gym.updated",
-      detail: `${updated.name} (/${updated.slug})${input.newPin ? " · PIN reset" : ""}`,
+      detail: `${updated.name} (/${updated.slug})${d.newPin ? " · PIN reset" : ""}`,
     });
     revalidatePath("/admin");
-    return { ok: true, message: `${updated.name} updated${input.newPin ? " · new PIN active" : ""}` };
+    return { ok: true, message: `${updated.name} updated${d.newPin ? " · new PIN active" : ""}` };
   } catch (error) {
+    if ((error as { code?: string }).code === "23505") {
+      return { ok: false, error: `Gym code "${d.slug}" is already taken.` };
+    }
     return { ok: false, error: (error as Error).message };
   }
-}
-
-async function getTokenVersion(gymId: string) {
-  const [row] = await db.select({ v: gyms.tokenVersion }).from(gyms).where(eq(gyms.id, gymId)).limit(1);
-  return row?.v ?? 0;
 }
 
 /** Active ⇄ Suspended. Suspension pauses login, join page, reminders and bot commands. */
 export async function toggleGymStatusAction(gymId: string): Promise<ActionResult<{ status: "active" | "suspended" }>> {
   const admin = await requireAdmin();
+  if (!/^[0-9a-f]{8}-[0-9a-f]{4}-[1-8][0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/i.test(gymId)) {
+    return { ok: false, error: "Gym not found." };
+  }
   const [gym] = await db.select().from(gyms).where(eq(gyms.id, gymId)).limit(1);
   if (!gym) return { ok: false, error: "Gym not found." };
   const next = gym.status === "active" ? "suspended" : "active";

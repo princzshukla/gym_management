@@ -103,14 +103,16 @@ bun run dev            # http://localhost:3000
 - Suspended gyms: login blocked, dashboard replaced by a paused screen, join page paused, cron and bot ignore them.
 - Encryption: `encryptSecret` / `decryptSecret` (AES-256-GCM, `v1.iv.tag.data`), masked in UI and never sent to the browser.
 - PIN: scrypt with per-gym salt; 5 failures → 5-minute lock; changing PIN bumps `tokenVersion` and signs out other devices.
+- Demo checkout can complete only payments created in simulation mode; live Razorpay payments require a signed webhook or an owner marking them paid.
 
 ## Useful scripts
 
 ```powershell
-bun run typecheck      # tsc --noEmit
+bun run typecheck      # Next route type generation + tsc --noEmit
+bun run test:unit      # fast unit tests; no database required
 bun run lint           # eslint
 bun run build          # production build
-bun run test:e2e       # Playwright smoke tests (requires a running server + BASE_URL)
+bun run test:e2e       # Playwright smoke tests (loopback test DB, simulation modes, server + BASE_URL)
 bun run db:generate    # generate a new Drizzle migration from schema changes
 bun run db:migrate     # apply committed migrations (production-safe)
 bun run db:seed:demo   # safe, non-destructive demo gym seed (production/CI)
@@ -136,7 +138,7 @@ Production runs on **Vercel** (the repo can also be deployed as a Render web ser
   bun run db:migrate
   bun run db:seed:demo
   ```
-- CI (`.github/workflows/ci.yml`) runs typecheck, lint, migrations, demo seed, build and
+- CI (`.github/workflows/ci.yml`) runs typecheck, unit tests, lint, migrations, demo seed, build and
   Playwright smoke tests against a disposable Postgres service on every PR and push to `main`.
 
 See [`docs/runbook.md`](docs/runbook.md) for deployment, rollback, cron, webhook rotation,
